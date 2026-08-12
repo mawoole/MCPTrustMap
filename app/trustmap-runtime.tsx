@@ -51,6 +51,7 @@ export function TrustMapRuntime({
   const [destinationTrust, setDestinationTrust] = useState<"trusted" | "external" | "unknown">("trusted");
   const [risk, setRisk] = useState(65);
   const [containsSensitiveInput, setContainsSensitiveInput] = useState(false);
+  const [gatewayOrigin, setGatewayOrigin] = useState("https://app.votre-domaine.tld");
 
   const load = async () => {
     setLoading(true);
@@ -75,7 +76,10 @@ export function TrustMapRuntime({
   };
 
   useEffect(() => {
-    const timer = window.setTimeout(() => void load(), 0);
+    const timer = window.setTimeout(() => {
+      setGatewayOrigin(window.location.origin);
+      void load();
+    }, 0);
     return () => window.clearTimeout(timer);
   }, []);
 
@@ -85,6 +89,17 @@ export function TrustMapRuntime({
     observe: events.filter((event) => event.decision === "observe").length,
     tools: new Set(events.map((event) => `${event.server}:${event.tool}`)).size,
   }), [events]);
+
+  const gatewayCommand = `$env:TRUSTMAP_AGENT_TOKEN="<jeton-agent>"\nnpm run gateway -- --endpoint ${gatewayOrigin} --server "Filesystem MCP" -- npx -y @modelcontextprotocol/server-filesystem C:\\dossier-autorise`;
+
+  const copyGatewayCommand = async () => {
+    try {
+      await navigator.clipboard.writeText(gatewayCommand);
+      onNotify("Commande de passerelle copiée");
+    } catch {
+      onNotify("Copie automatique indisponible");
+    }
+  };
 
   const patchPolicy = (id: string, patch: Partial<RuntimePolicy>) => {
     setPolicies((current) => current.map((policy) => policy.id === id ? { ...policy, ...patch } : policy));
@@ -219,6 +234,21 @@ export function TrustMapRuntime({
           ) : null}
         </article>
       </div>
+
+      <article className="module-card runtime-gateway-card">
+        <div className="module-card-head">
+          <div><span className="section-kicker">PROTECTION LOCALE</span><h3>TrustMap Runtime Gateway</h3></div>
+          <span className="gateway-mode">FAIL CLOSED</span>
+        </div>
+        <p>
+          Placez cette passerelle devant un serveur MCP stdio de Claude Desktop ou d’un autre client. Chaque appel d’outil est autorisé par Runtime avant d’atteindre le serveur ; les arguments, résultats et jetons ne quittent jamais le poste.
+        </p>
+        <pre className="gateway-command"><code>{gatewayCommand}</code></pre>
+        <div className="gateway-actions">
+          <button className="button secondary compact" type="button" onClick={copyGatewayCommand}>Copier la commande</button>
+          <small>Les décisions « bloquer » et « validation humaine » arrêtent l’appel. Une panne du point de décision le bloque également par défaut.</small>
+        </div>
+      </article>
 
       <article className="module-card runtime-events-card">
         <div className="module-card-head"><div><span className="section-kicker">JOURNAL D’EXÉCUTION</span><h3>Décisions récentes</h3></div><button className="text-button" onClick={() => void load()}>Actualiser</button></div>
