@@ -1,14 +1,14 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getD1 } from "../db";
-import { auth, getAuthContext } from "../lib/auth/server";
+import { getAuth, getAuthContext } from "../lib/auth/server";
 import Dashboard from "./dashboard";
 
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
   const requestHeaders = await headers();
-  const session = await auth.api.getSession({ headers: requestHeaders });
+  const session = await getAuth().api.getSession({ headers: requestHeaders });
   if (!session) redirect("/login");
   if (!session.session.activeOrganizationId) redirect("/onboarding");
   const actor = await getAuthContext(requestHeaders);
