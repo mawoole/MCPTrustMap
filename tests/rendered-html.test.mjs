@@ -117,9 +117,29 @@ test("server-renders the autonomous MCP TrustMap login", async () => {
 test("protects organization data APIs without an application session", async () => {
   const worker = createWorker();
   try {
-    for (const path of ["/api/audit-history", "/api/exception-sync"]) {
+    for (const path of [
+      "/api/audit-history",
+      "/api/exception-sync",
+      "/api/agents",
+      "/api/asset-graph",
+      "/api/runtime/policies",
+      "/api/runtime/events",
+    ]) {
       const response = await worker.dispatchFetch(`http://localhost${path}`, {
         headers: { Origin: "http://localhost" },
+      });
+      assert.equal(response.status, 401, `${path}: ${await response.text()}`);
+      assert.equal(response.headers.get("cache-control"), "no-store");
+    }
+
+    for (const path of ["/api/agent-ingest", "/api/runtime/evaluate"]) {
+      const response = await worker.dispatchFetch(`http://localhost${path}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: "http://localhost",
+        },
+        body: "{}",
       });
       assert.equal(response.status, 401, `${path}: ${await response.text()}`);
       assert.equal(response.headers.get("cache-control"), "no-store");
