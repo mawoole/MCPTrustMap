@@ -31,6 +31,9 @@ directement applicables.
 - **TrustMap Runtime** fournit un point de décision avant l’appel d’un outil :
   autorisation, blocage ou validation humaine. Les politiques multi-tenant sont
   appliquées côté serveur et chaque décision alimente un journal d’exécution.
+- **TrustMap Runtime Gateway** protège les serveurs MCP `stdio` de Claude Desktop
+  et des autres clients : l’appel n’atteint le serveur qu’après une décision
+  Runtime, avec un comportement fermé par défaut en cas de panne.
 
 Les vues Enterprise reflètent uniquement les données réellement chargées.
 MCP TrustMap fournit sa propre identité : inscription, vérification de l’adresse,
@@ -53,6 +56,8 @@ requête.
 - blocage des appels critiques, prévention de l’exfiltration et validation
   humaine des actions sensibles ;
 - API de décision Runtime utilisable par un sidecar, un proxy ou un agent ;
+- passerelle locale `stdio` qui applique réellement ces décisions avant
+  `tools/call`, sans transmettre les arguments ou résultats au service central ;
 - journal des décisions isolé par organisation ;
 - découverte de Claude Desktop, Cursor, VS Code, Windsurf et des workspaces ;
 - masquage des secrets avant la création de l’inventaire ;
@@ -694,6 +699,7 @@ public/
 | `npm run db:migrate:remote` | Applique les migrations à la base D1 de production |
 | `npm run deploy:standalone` | Construit et déploie le Worker autonome |
 | `npm run collect` | Produit un inventaire local assaini |
+| `npm run gateway -- --endpoint <url> --server <nom> -- <commande MCP>` | Protège un serveur MCP `stdio` avec les politiques Runtime |
 | `npm run audit:ci -- --path <fichier>` | Bloque la CI sur les constats critiques ou élevés |
 | `npm run collect:sbom` | Produit l’inventaire et le SBOM CycloneDX |
 | `npm run collect:security` | Ajoute le probe, OSV, la provenance npm et le SBOM |
@@ -944,6 +950,36 @@ Les politiques initiales couvrent :
 Seul un `Admin` peut modifier les politiques. Un `Auditor` peut exécuter une
 simulation et consulter les décisions ; un `Reader` dispose d’un accès en lecture.
 
+### TrustMap Runtime Gateway pour Claude Desktop
+
+La passerelle locale transforme le point de décision en contrôle effectif. Elle
+relaye le protocole JSON-RPC `stdio`, mais intercepte chaque `tools/call` avant
+qu’il atteigne le serveur. Seuls le nom du serveur, le nom de l’outil, le type
+d’opération, la classe de données, le niveau de confiance et le score de risque
+sont envoyés à MCP TrustMap. Les arguments et résultats restent locaux.
+
+Créez d’abord un jeton dans **TrustMap Agent**, puis lancez un serveur protégé :
+
+```powershell
+$env:TRUSTMAP_AGENT_TOKEN="<jeton-affiché-une-fois>"
+npm run gateway -- --endpoint https://app.votre-domaine.tld --server "Filesystem MCP" -- npx -y @modelcontextprotocol/server-filesystem C:\dossier-autorisé
+```
+
+Dans la configuration Claude Desktop, remplacez la commande directe du serveur
+par `npm run gateway` et placez ses paramètres avant le séparateur `--`. Le jeton
+doit provenir de l’environnement du processus Claude ou d’un gestionnaire de
+secrets ; la passerelle le retire explicitement de l’environnement du serveur
+MCP enfant.
+
+Par défaut :
+
+- `deny` et `review` bloquent l’appel avant exécution ;
+- une opération de lecture reçoit un risque de 25, une écriture 60, une
+  exécution 85 et une administration 90 ;
+- une panne, un dépassement de délai ou une réponse invalide bloque l’appel ;
+- `--fail-open` et `--allow-review` sont des dérogations explicites à réserver à
+  une phase d’observation contrôlée.
+
 ## Déploiement autonome avec domaine personnalisé
 
 Le modèle `wrangler.example.jsonc` déploie MCP TrustMap sur Cloudflare Workers,
@@ -986,9 +1022,9 @@ modèle de production.
 
 - la découverte reste explicite sans TrustMap Agent ; l’Agent doit être installé
   comme service par l’équipe cliente pour une collecte périodique ;
-- TrustMap Runtime fournit le point de décision et le journal, mais ne peut pas
-  bloquer un appel si le client, sidecar ou proxy n’interroge pas l’API avant
-  l’exécution ;
+- TrustMap Runtime Gateway protège les serveurs `stdio` configurés derrière lui,
+  mais les transports HTTP distants nécessitent encore un proxy ou sidecar qui
+  interroge l’API avant l’exécution ;
 - par sécurité, le collecteur n’exécute pas les serveurs `stdio` et ne confirme
   donc pas leur comportement à l’exécution ;
 - le probe distant valide la négociation, pas les permissions effectives de
