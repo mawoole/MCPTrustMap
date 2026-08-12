@@ -45,14 +45,16 @@ import {
 } from "../lib/audit-history";
 import { AuditHistoryView } from "./audit-history-view";
 import { TrustMapDiscover } from "./trustmap-discover";
+import { TrustMapAgent } from "./trustmap-agent";
 import { TrustMapCi } from "./trustmap-ci";
+import { TrustMapRuntime } from "./trustmap-runtime";
 import {
   TrustMapEnterprise,
   type SharedExceptionSyncState,
 } from "./trustmap-enterprise";
 import { mergeRiskExceptions } from "../lib/trustmap-governance";
 
-type View = "discover" | "audit" | "ci" | "enterprise";
+type View = "discover" | "agent" | "audit" | "ci" | "runtime" | "enterprise";
 type AuditView = "overview" | "servers" | "rules" | "history";
 
 export type DashboardIdentity = {
@@ -1182,8 +1184,10 @@ export default function Dashboard({
 
   const navItems: { id: View; label: string; icon: string }[] = [
     { id: "discover", label: "TrustMap Discover", icon: "◎" },
+    { id: "agent", label: "TrustMap Agent", icon: "◫" },
     { id: "audit", label: "TrustMap Audit", icon: "✓" },
     { id: "ci", label: "TrustMap CI", icon: "⌘" },
+    { id: "runtime", label: "TrustMap Runtime", icon: "◉" },
     { id: "enterprise", label: "TrustMap Enterprise", icon: "◇" },
   ];
 
@@ -1259,8 +1263,10 @@ export default function Dashboard({
             </p>
             <h1>
               {view === "discover" && "TrustMap Discover"}
+              {view === "agent" && "TrustMap Agent & AI Asset Graph"}
               {view === "audit" && "TrustMap Audit"}
               {view === "ci" && "TrustMap CI"}
+              {view === "runtime" && "TrustMap Runtime"}
               {view === "enterprise" && "TrustMap Enterprise"}
             </h1>
           </div>
@@ -1330,6 +1336,14 @@ export default function Dashboard({
               setImportOpen(true);
             }}
             onSelect={setSelectedServer}
+          />
+        )}
+
+        {view === "agent" && (
+          <TrustMapAgent
+            servers={servers}
+            role={identity.role}
+            onNotify={notify}
           />
         )}
 
@@ -1614,6 +1628,10 @@ export default function Dashboard({
             exceptions={riskExceptions}
             onNotify={notify}
           />
+        )}
+
+        {view === "runtime" && (
+          <TrustMapRuntime role={identity.role} onNotify={notify} />
         )}
 
         {view === "enterprise" && (

@@ -232,3 +232,144 @@ export const exceptionSyncEvents = sqliteTable(
     ),
   ],
 );
+
+export const trustMapAgents = sqliteTable(
+  "trustmap_agents",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id").notNull(),
+    name: text("name").notNull(),
+    platform: text("platform").notNull(),
+    version: text("version").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    tokenPrefix: text("token_prefix").notNull(),
+    createdByHash: text("created_by_hash").notNull(),
+    createdAt: integer("created_at").notNull(),
+    lastSeenAt: integer("last_seen_at"),
+    revokedAt: integer("revoked_at"),
+  },
+  (table) => [
+    uniqueIndex("trustmap_agents_token_hash_uidx").on(table.tokenHash),
+    index("trustmap_agents_organization_created_idx").on(
+      table.organizationId,
+      table.createdAt,
+    ),
+  ],
+);
+
+export const aiAssetNodes = sqliteTable(
+  "ai_asset_nodes",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id").notNull(),
+    externalKey: text("external_key").notNull(),
+    type: text("type").notNull(),
+    name: text("name").notNull(),
+    status: text("status").notNull(),
+    risk: integer("risk").notNull(),
+    metadata: text("metadata").notNull(),
+    source: text("source").notNull(),
+    agentId: text("agent_id"),
+    observedAt: integer("observed_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("ai_asset_nodes_organization_external_uidx").on(
+      table.organizationId,
+      table.externalKey,
+    ),
+    index("ai_asset_nodes_organization_type_idx").on(
+      table.organizationId,
+      table.type,
+    ),
+    index("ai_asset_nodes_agent_idx").on(table.agentId),
+  ],
+);
+
+export const aiAssetEdges = sqliteTable(
+  "ai_asset_edges",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id").notNull(),
+    externalKey: text("external_key").notNull(),
+    sourceKey: text("source_key").notNull(),
+    targetKey: text("target_key").notNull(),
+    relation: text("relation").notNull(),
+    source: text("source").notNull(),
+    agentId: text("agent_id"),
+    observedAt: integer("observed_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("ai_asset_edges_organization_external_uidx").on(
+      table.organizationId,
+      table.externalKey,
+    ),
+    index("ai_asset_edges_organization_relation_idx").on(
+      table.organizationId,
+      table.relation,
+    ),
+    index("ai_asset_edges_agent_idx").on(table.agentId),
+  ],
+);
+
+export const runtimePolicies = sqliteTable(
+  "runtime_policies",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id").notNull(),
+    policyKey: text("policy_key").notNull(),
+    name: text("name").notNull(),
+    description: text("description").notNull(),
+    enabled: integer("enabled", { mode: "boolean" }).notNull(),
+    priority: integer("priority").notNull(),
+    mode: text("mode").notNull(),
+    effect: text("effect").notNull(),
+    conditions: text("conditions").notNull(),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("runtime_policies_organization_key_uidx").on(
+      table.organizationId,
+      table.policyKey,
+    ),
+    index("runtime_policies_organization_priority_idx").on(
+      table.organizationId,
+      table.priority,
+    ),
+  ],
+);
+
+export const runtimeEvents = sqliteTable(
+  "runtime_events",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id").notNull(),
+    createdAt: integer("created_at").notNull(),
+    actorHash: text("actor_hash").notNull(),
+    agentId: text("agent_id"),
+    serverName: text("server_name").notNull(),
+    toolName: text("tool_name").notNull(),
+    operation: text("operation").notNull(),
+    dataClass: text("data_class").notNull(),
+    destinationTrust: text("destination_trust").notNull(),
+    risk: integer("risk").notNull(),
+    decision: text("decision").notNull(),
+    enforced: integer("enforced", { mode: "boolean" }).notNull(),
+    policyKey: text("policy_key"),
+    reason: text("reason").notNull(),
+    correlationId: text("correlation_id"),
+  },
+  (table) => [
+    index("runtime_events_organization_created_idx").on(
+      table.organizationId,
+      table.createdAt,
+    ),
+    index("runtime_events_organization_decision_idx").on(
+      table.organizationId,
+      table.decision,
+    ),
+    index("runtime_events_agent_idx").on(table.agentId),
+  ],
+);

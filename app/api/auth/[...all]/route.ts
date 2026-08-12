@@ -1,6 +1,20 @@
 import { toNextJsHandler } from "better-auth/next-js";
-import { auth } from "../../../../lib/auth/server";
+import { getAuth } from "../../../../lib/auth/server";
 
 export const dynamic = "force-dynamic";
 
-export const { GET, POST } = toNextJsHandler(auth);
+type AuthHandlers = ReturnType<typeof toNextJsHandler>;
+let handlers: AuthHandlers | undefined;
+
+function getHandlers(): AuthHandlers {
+  handlers ??= toNextJsHandler(getAuth());
+  return handlers;
+}
+
+export async function GET(request: Request) {
+  return getHandlers().GET(request);
+}
+
+export async function POST(request: Request) {
+  return getHandlers().POST(request);
+}

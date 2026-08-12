@@ -43,14 +43,15 @@ function invitationUrl(invitationId: string): string {
   return url.toString();
 }
 
-export const auth = betterAuth({
-  appName: "MCP TrustMap",
-  baseURL: authBaseUrl(),
-  secret: authSecret(),
-  database: drizzleAdapter(getDb(), {
-    provider: "sqlite",
-    schema,
-  }),
+function createTrustMapAuth() {
+  return betterAuth({
+    appName: "MCP TrustMap",
+    baseURL: authBaseUrl(),
+    secret: authSecret(),
+    database: drizzleAdapter(getDb(), {
+      provider: "sqlite",
+      schema,
+    }),
   advanced: {
     database: {
       generateId: "uuid",
@@ -155,10 +156,19 @@ export const auth = betterAuth({
         durationSeconds: 15 * 60,
       },
     }),
-  ],
-});
+    ],
+  });
+}
 
-type AuthSession = Awaited<ReturnType<typeof auth.api.getSession>>;
+type TrustMapAuth = ReturnType<typeof createTrustMapAuth>;
+let authInstance: TrustMapAuth | undefined;
+
+export function getAuth(): TrustMapAuth {
+  authInstance ??= createTrustMapAuth();
+  return authInstance;
+}
+
+type AuthSession = Awaited<ReturnType<TrustMapAuth["api"]["getSession"]>>;
 
 export type TrustMapAuthContext = {
   actorHash: string;
@@ -183,7 +193,7 @@ async function sha256(value: string): Promise<string> {
 export async function getAuthContext(
   requestHeaders: Headers,
 ): Promise<TrustMapAuthContext | null> {
-  const currentSession = await auth.api.getSession({
+  const currentSession = await getAuth().api.getSession({
     headers: requestHeaders,
   });
   if (!currentSession) return null;

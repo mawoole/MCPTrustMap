@@ -14,6 +14,12 @@ directement applicables.
 
 - **TrustMap Discover** construit la cartographie des serveurs, sources,
   transports et composants découverts par le collecteur local ou par import.
+- **TrustMap Agent** exécute cette découverte de façon périodique sur les postes
+  et environnements enrôlés. Il transmet uniquement un graphe d’actifs assaini,
+  avec des jetons d’enrôlement hachés et révocables.
+- **AI Asset Graph** relie agents, clients IA, serveurs MCP, outils observés,
+  transports, composants, responsables et contrôles pour rendre visibles les
+  chemins de confiance et les concentrations de risque.
 - **TrustMap Audit** applique le référentiel de sécurité, priorise les écarts,
   fournit les correctifs, gère les exceptions et conserve l’historique agrégé.
 - **TrustMap CI** simule une politique sur l’inventaire courant et génère la
@@ -22,6 +28,9 @@ directement applicables.
 - **TrustMap Enterprise** mesure la couverture des propriétaires et des preuves,
   présente la posture par équipe, synchronise le registre chiffré par
   organisation, applique les rôles et pilote les approbations critiques.
+- **TrustMap Runtime** fournit un point de décision avant l’appel d’un outil :
+  autorisation, blocage ou validation humaine. Les politiques multi-tenant sont
+  appliquées côté serveur et chaque décision alimente un journal d’exécution.
 
 Les vues Enterprise reflètent uniquement les données réellement chargées.
 MCP TrustMap fournit sa propre identité : inscription, vérification de l’adresse,
@@ -37,6 +46,14 @@ requête.
 
 - import d’un fichier JSON ou collage direct d’une configuration ;
 - collecteur local multiplateforme pour inventorier les configurations connues ;
+- agent périodique Windows, macOS et Linux avec enrôlement révocable ;
+- graphe persistant des actifs IA et de leurs relations de confiance ;
+- découverte progressive des outils à partir des décisions Runtime ;
+- politiques Runtime en modes observation et application ;
+- blocage des appels critiques, prévention de l’exfiltration et validation
+  humaine des actions sensibles ;
+- API de décision Runtime utilisable par un sidecar, un proxy ou un agent ;
+- journal des décisions isolé par organisation ;
 - découverte de Claude Desktop, Cursor, VS Code, Windsurf et des workspaces ;
 - masquage des secrets avant la création de l’inventaire ;
 - vérification MCP passive et optionnelle des endpoints HTTPS ;
@@ -84,6 +101,10 @@ L’analyse statique est effectuée dans le navigateur. La découverte est effec
 par un collecteur local explicite :
 
 - aucune configuration importée n’est envoyée à un service distant ;
+- une synchronisation manuelle ou TrustMap Agent envoie uniquement les noms
+  d’actifs, catégories, scores, preuves minimales et relations du graphe ;
+- les chemins locaux, arguments de commande, extraits de configuration, URL,
+  en-têtes et valeurs sensibles sont exclus du graphe central ;
 - les valeurs sensibles détectées ne sont jamais affichées ;
 - aucun secret n’est enregistré dans le stockage du navigateur ;
 - une copie locale du registre d’exceptions reste dans le navigateur et le
@@ -858,6 +879,71 @@ une ancienne version. Les
 variables attendues et leurs formes sont documentées dans `.env.example` sans
 aucune valeur secrète.
 
+## TrustMap Agent et AI Asset Graph
+
+Un administrateur ouvre **TrustMap Agent**, donne un nom au poste puis crée un
+jeton d’enrôlement. Le jeton n’est affiché qu’une fois et sa valeur hachée est la
+seule information conservée dans D1.
+
+Sur le poste à superviser :
+
+```powershell
+$env:TRUSTMAP_AGENT_TOKEN="<jeton-affiché-une-fois>"
+npm run agent -- --endpoint https://app.votre-domaine.tld --name poste-daniel
+```
+
+Pour une collecte continue toutes les cinq minutes :
+
+```powershell
+$env:TRUSTMAP_AGENT_TOKEN="<jeton-affiché-une-fois>"
+npm run agent -- --endpoint https://app.votre-domaine.tld --name poste-daniel --interval 300
+```
+
+Le jeton doit être injecté par le gestionnaire de secrets ou le mécanisme de
+service du système. Ne le placez ni dans Git, ni dans les arguments de commande,
+ni dans un fichier d’inventaire. L’option `--probe` reste explicite et ne contacte
+que les endpoints MCP HTTPS selon les protections du collecteur.
+
+Le module **AI Asset Graph** fusionne les instantanés de l’organisation et les
+outils réellement observés par Runtime. La synchronisation depuis le navigateur
+reste explicite ; un rôle `Reader` peut consulter le graphe mais pas le modifier.
+
+## TrustMap Runtime
+
+`POST /api/runtime/evaluate` est le point de décision à appeler **avant**
+l’exécution d’un outil. Il accepte soit la session de l’application, soit le
+jeton Bearer d’un TrustMap Agent. Exemple de corps assaini :
+
+```json
+{
+  "server": "Filesystem MCP",
+  "tool": "write_file",
+  "operation": "write",
+  "dataClass": "confidential",
+  "destinationTrust": "trusted",
+  "risk": 65,
+  "containsSensitiveInput": false,
+  "correlationId": "appel-unique-123"
+}
+```
+
+La réponse contient `allow`, `review`, `deny` ou `observe`. Une décision `deny`
+renvoie aussi le statut HTTP `403`, afin qu’un proxy ou sidecar échoue fermé. Le
+mode `observe` indique la décision qui aurait été appliquée sans bloquer l’appel.
+Les arguments et résultats des outils ne doivent jamais être transmis à cette
+API ; seuls les métadonnées de décision et l’identifiant de corrélation sont
+journalisés.
+
+Les politiques initiales couvrent :
+
+- l’exfiltration de données restreintes vers une destination externe ou inconnue ;
+- les appels dont le risque atteint le seuil critique ;
+- la validation humaine des écritures, exécutions et opérations administratives ;
+- l’observation des entrées sensibles pendant la phase d’apprentissage.
+
+Seul un `Admin` peut modifier les politiques. Un `Auditor` peut exécuter une
+simulation et consulter les décisions ; un `Reader` dispose d’un accès en lecture.
+
 ## Déploiement autonome avec domaine personnalisé
 
 Le modèle `wrangler.example.jsonc` déploie MCP TrustMap sur Cloudflare Workers,
@@ -898,7 +984,11 @@ modèle de production.
 
 ## Limites actuelles
 
-- la découverte doit être lancée explicitement sur chaque poste à inventorier ;
+- la découverte reste explicite sans TrustMap Agent ; l’Agent doit être installé
+  comme service par l’équipe cliente pour une collecte périodique ;
+- TrustMap Runtime fournit le point de décision et le journal, mais ne peut pas
+  bloquer un appel si le client, sidecar ou proxy n’interroge pas l’API avant
+  l’exécution ;
 - par sécurité, le collecteur n’exécute pas les serveurs `stdio` et ne confirme
   donc pas leur comportement à l’exécution ;
 - le probe distant valide la négociation, pas les permissions effectives de
